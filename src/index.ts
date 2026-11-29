@@ -1,7 +1,17 @@
-import { StreamLanguage, LanguageSupport, syntaxHighlighting, HighlightStyle } from '@codemirror/language';
+import {
+  LRLanguage,
+  LanguageSupport,
+  syntaxHighlighting,
+  HighlightStyle,
+  indentNodeProp,
+  foldNodeProp,
+  foldInside,
+  delimitedIndent
+} from '@codemirror/language';
+import { styleTags, tags as t } from '@lezer/highlight';
 import { autocompletion } from '@codemirror/autocomplete';
 import { Extension } from '@codemirror/state';
-import { awkStreamParser } from './grammar';
+import { parser } from './parser';
 import { awkHighlightStyle } from './highlight';
 import { awkCompletionSource } from './completion';
 import { awkLinter } from './linter';
@@ -20,9 +30,55 @@ export * from './theme';
 export const awkHighlighting = syntaxHighlighting(HighlightStyle.define(awkHighlightStyle));
 
 /**
- * CodeMirror 6 StreamLanguage definition for GNU AWK
+ * The Lezer parser for GNU AWK, with highlighting, indentation and folding.
  */
-export const awkLanguage = StreamLanguage.define(awkStreamParser);
+export const awkParser = parser.configure({
+  props: [
+    styleTags({
+      SpecialPattern: t.special(t.keyword),
+      'if else while do for in break continue next nextfile exit switch case default return delete function func print printf getline':
+        t.keyword,
+      DirectiveKeyword: t.processingInstruction,
+      BuiltinVariable: t.standard(t.variableName),
+      BuiltinFunction: t.standard(t.name),
+      'FieldExpression/"$" FieldExpression/Number': t.special(t.variableName),
+      'FunctionDefinition/FunctionName': t.definition(t.function(t.variableName)),
+      'CallExpression/FunctionName IndirectCall/VariableName': t.function(t.variableName),
+      VariableName: t.variableName,
+      VariableDefinition: t.definition(t.variableName),
+      String: t.string,
+      Regex: t.regexp,
+      Number: t.number,
+      Comment: t.lineComment,
+      'ArithOp CompareOp LogicOp MatchOp RedirectOp': t.operator,
+      'UpdateOp "="': t.definitionOperator,
+      '"(" ")"': t.paren,
+      '"[" "]"': t.squareBracket,
+      '"{" "}"': t.brace,
+      '"," ";"': t.separator,
+      '"@"': t.operator
+    }),
+    indentNodeProp.add({
+      'Block SwitchBody': delimitedIndent({ closing: '}' })
+    }),
+    foldNodeProp.add({
+      'Block SwitchBody': foldInside
+    })
+  ]
+});
+
+/**
+ * CodeMirror 6 language definition for GNU AWK, built on a Lezer grammar.
+ */
+export const awkLanguage = LRLanguage.define({
+  name: 'awk',
+  parser: awkParser,
+  languageData: {
+    commentTokens: { line: '#' },
+    closeBrackets: { brackets: ['(', '[', '{', '"'] },
+    indentOnInput: /^\s*\}$/
+  }
+});
 
 export interface AwkLanguageOptions {
   /**

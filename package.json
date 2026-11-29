@@ -1,6 +1,6 @@
 {
   "name": "@exercism/codemirror-lang-awk",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "CodeMirror 6 plugin and language support for GNU AWK",
   "author": {
     "name": "Glenn Jackman",
@@ -22,11 +22,12 @@
     }
   },
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build && tsc -p tsconfig.build.json",
+    "grammar": "lezer-generator --typeScript src/syntax.grammar -o src/parser.ts",
+    "dev": "npm run grammar && vite",
+    "build": "npm run grammar && tsc && vite build && tsc -p tsconfig.build.json",
     "preview": "vite preview",
-    "test": "tsc --noEmit",
-    "test:runner": "esbuild test/test-runner.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/awk-test-runner.mjs && node node_modules/.cache/awk-test-runner.mjs"
+    "test": "npm run grammar && tsc --noEmit",
+    "test:runner": "npm run grammar && esbuild test/test-runner.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/awk-test-runner.mjs && node node_modules/.cache/awk-test-runner.mjs"
   },
   "keywords": [
     "codemirror",
@@ -47,10 +48,13 @@
     "@codemirror/lint": "^6.8.0",
     "@codemirror/state": "^6.4.0",
     "@codemirror/view": "^6.33.0",
+    "@lezer/common": "^1.2.0",
     "@lezer/highlight": "^1.2.0",
+    "@lezer/lr": "^1.4.0",
     "codemirror": "^6.0.1"
   },
   "devDependencies": {
+    "@lezer/generator": "^1.7.0",
     "esbuild": "^0.28.2",
     "typescript": "^5.5.4",
     "vite": "^8.3.8"

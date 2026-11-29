@@ -1,0 +1,135 @@
+# Print to a file or a command
+
+{
+    print "Error" > "/dev/stderr"
+    print a, b >> file
+    printf "%s\n", x | "sort"
+    print | "rev"
+}
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      PrintStatement(print,String,OutputRedirect(RedirectOp,String)),
+      PrintStatement(
+        print,
+        VariableName,
+        ",",
+        VariableName,
+        OutputRedirect(RedirectOp,VariableName)
+      ),
+      PrintStatement(printf,String,",",VariableName,OutputRedirect(RedirectOp,String)),
+      PrintStatement(print,OutputRedirect(RedirectOp,String)),
+      "}"
+    )
+  )
+)
+
+# Printf without parentheses
+
+{ printf "%d %s\n", NR, $0 }
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      PrintStatement(printf,String,",",BuiltinVariable,",",FieldExpression("$",Number)),
+      "}"
+    )
+  )
+)
+
+# Printf with parentheses
+
+{ printf("%-30s | %2d\n", team, points) }
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      PrintStatement(
+        printf,
+        ParenthesizedList("(",String,",",VariableName,",",VariableName,")")
+      ),
+      "}"
+    )
+  )
+)
+
+# A comparison inside parentheses
+
+{ print (a > b) }
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      PrintStatement(
+        print,
+        ParenthesizedExpression(
+          "(",
+          BinaryExpression(VariableName,CompareOp(">"),VariableName),
+          ")"
+        )
+      ),
+      "}"
+    )
+  )
+)
+
+# Getline forms
+
+{
+    getline
+    getline line
+    getline line < file
+    while ((getline line < file) > 0) n++
+    "date" | getline d
+    cmd |& getline
+}
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      ExpressionStatement(GetlineExpression(getline)),
+      ExpressionStatement(GetlineExpression(getline,VariableName)),
+      ExpressionStatement(
+        GetlineExpression(getline,VariableName,RedirectOp,VariableName)
+      ),
+      WhileStatement(
+        while,
+        "(",
+        BinaryExpression(
+          ParenthesizedExpression(
+            "(",
+            GetlineExpression(getline,VariableName,RedirectOp,VariableName),
+            ")"
+          ),
+          CompareOp(">"),
+          Number
+        ),
+        ")",
+        ExpressionStatement(UpdateExpression(VariableName,ArithOp))
+      ),
+      ExpressionStatement(
+        PipeGetlineExpression(String,RedirectOp,GetlineExpression(getline,VariableName))
+      ),
+      ExpressionStatement(
+        PipeGetlineExpression(VariableName,RedirectOp,GetlineExpression(getline))
+      ),
+      "}"
+    )
+  )
+)
