@@ -1,0 +1,331 @@
+# If and else on one line
+
+{ if (x) print 1; else print 2 }
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      IfStatement(
+        if,
+        "(",
+        VariableName,
+        ")",
+        PrintStatement(print,Number,";"),
+        else,
+        PrintStatement(print,Number)
+      ),
+      "}"
+    )
+  )
+)
+
+# If and else over several lines
+
+{
+    if (number ~ /1$/) return "st"
+    else if (y)
+        print 3
+    else
+        print 4
+}
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      IfStatement(
+        if,
+        "(",
+        BinaryExpression(VariableName,MatchOp("~"),Regex),
+        ")",
+        ReturnStatement(return,String),
+        else,
+        IfStatement(
+          if,
+          "(",
+          VariableName,
+          ")",
+          PrintStatement(print,Number),
+          else,
+          PrintStatement(print,Number)
+        )
+      ),
+      "}"
+    )
+  )
+)
+
+# While loop
+
+{
+    while (n > 1) {
+        steps++
+        n = n / 2
+    }
+}
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      WhileStatement(
+        while,
+        "(",
+        BinaryExpression(VariableName,CompareOp(">"),Number),
+        ")",
+        Block(
+          "{",
+          ExpressionStatement(UpdateExpression(VariableName,ArithOp)),
+          ExpressionStatement(
+            AssignmentExpression(
+              VariableName,
+              "=",
+              BinaryExpression(VariableName,ArithOp,Number)
+            )
+          ),
+          "}"
+        )
+      ),
+      "}"
+    )
+  )
+)
+
+# Do-while loop
+
+{ do x++; while (x < 5) }
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      DoStatement(
+        do,
+        ExpressionStatement(UpdateExpression(VariableName,ArithOp),";"),
+        while,
+        "(",
+        BinaryExpression(VariableName,CompareOp("<"),Number),
+        ")"
+      ),
+      "}"
+    )
+  )
+)
+
+# For loop
+
+{
+    for (i = NF; i; i--)
+        out = out $i
+    for (;;) break
+}
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      ForStatement(
+        for,
+        "(",
+        AssignmentExpression(VariableName,"=",BuiltinVariable),
+        ";",
+        VariableName,
+        ";",
+        UpdateExpression(VariableName,ArithOp),
+        ")",
+        ExpressionStatement(
+          AssignmentExpression(
+            VariableName,
+            "=",
+            ConcatExpression(VariableName,FieldExpression("$",VariableName))
+          )
+        )
+      ),
+      ForStatement(for,"(",";",";",")",BreakStatement(break)),
+      "}"
+    )
+  )
+)
+
+# For-in loop
+
+{
+    for (i in letters)
+        sum += tile[letters[i]]
+}
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      ForInStatement(
+        for,
+        "(",
+        VariableName,
+        in,
+        VariableName,
+        ")",
+        ExpressionStatement(
+          AssignmentExpression(
+            VariableName,
+            UpdateOp("+="),
+            SubscriptExpression(
+              VariableName,
+              "[",
+              SubscriptExpression(VariableName,"[",VariableName,"]"),
+              "]"
+            )
+          )
+        )
+      ),
+      "}"
+    )
+  )
+)
+
+# Switch
+
+{
+    switch ($1) {
+    case /[AEIOU]/:
+        score += 1
+        break
+    case 10:
+    case -2:
+        next
+    default:
+        exit 1
+    }
+}
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      SwitchStatement(
+        switch,
+        "(",
+        FieldExpression("$",Number),
+        ")",
+        SwitchBody(
+          "{",
+          CaseLabel(case,Regex,":"),
+          ExpressionStatement(AssignmentExpression(VariableName,UpdateOp("+="),Number)),
+          BreakStatement(break),
+          CaseLabel(case,Number,":"),
+          CaseLabel(case,ArithOp,Number,":"),
+          NextStatement(next),
+          CaseLabel(default,":"),
+          ExitStatement(exit,Number),
+          "}"
+        )
+      ),
+      "}"
+    )
+  )
+)
+
+# Delete, exit and return
+
+function f(a) {
+    delete a
+    delete a[1]
+    exit
+    return
+}
+
+==>
+
+Program(
+  FunctionDefinition(
+    function,
+    FunctionName,
+    ParamList("(",VariableDefinition,")"),
+    Block(
+      "{",
+      DeleteStatement(delete,VariableName),
+      DeleteStatement(delete,SubscriptExpression(VariableName,"[",Number,"]")),
+      ExitStatement(exit),
+      ReturnStatement(return),
+      "}"
+    )
+  )
+)
+
+# A newline after an operator or a comma continues the statement
+
+{
+    ok = a &&
+         b ||
+         c
+    split(s, parts,
+          ",")
+}
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      ExpressionStatement(
+        AssignmentExpression(
+          VariableName,
+          "=",
+          BinaryExpression(
+            BinaryExpression(VariableName,LogicOp("&&"),VariableName),
+            LogicOp("||"),
+            VariableName
+          )
+        )
+      ),
+      ExpressionStatement(
+        CallExpression(
+          BuiltinFunction,
+          ArgList("(",VariableName,",",VariableName,",",String,")")
+        )
+      ),
+      "}"
+    )
+  )
+)
+
+# A backslash continues a line
+
+{
+    result = result \
+        x
+}
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      ExpressionStatement(
+        AssignmentExpression(
+          VariableName,
+          "=",
+          ConcatExpression(VariableName,VariableName)
+        )
+      ),
+      "}"
+    )
+  )
+)

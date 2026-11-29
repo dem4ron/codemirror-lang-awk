@@ -18,6 +18,13 @@ export interface AwkState {
   lastToken: string;
 }
 
+/**
+ * The line-by-line tokenizer that `awkLanguage` used before it had a Lezer
+ * grammar. It is still exported for code that imports it, but `awkLanguage`
+ * doesn't use it.
+ *
+ * @deprecated Use `awkLanguage`, which parses AWK with a Lezer grammar.
+ */
 export const awkStreamParser: StreamParser<AwkState> = {
   name: 'awk',
 

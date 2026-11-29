@@ -1,0 +1,316 @@
+# Implicit concatenation
+
+{ print $1 ", you are the " $2 suffix($2) " customer" }
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      PrintStatement(
+        print,
+        ConcatExpression(
+          ConcatExpression(
+            ConcatExpression(
+              ConcatExpression(FieldExpression("$",Number),String),
+              FieldExpression("$",Number)
+            ),
+            CallExpression(FunctionName,ArgList("(",FieldExpression("$",Number),")"))
+          ),
+          String
+        )
+      ),
+      "}"
+    )
+  )
+)
+
+# Binary and unary minus
+
+{ x = a -1; y = -2^2; z = a - -b }
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      ExpressionStatement(
+        AssignmentExpression(
+          VariableName,
+          "=",
+          BinaryExpression(VariableName,ArithOp,Number)
+        ),
+        ";"
+      ),
+      ExpressionStatement(
+        AssignmentExpression(
+          VariableName,
+          "=",
+          UnaryExpression(ArithOp,BinaryExpression(Number,ArithOp("^"),Number))
+        ),
+        ";"
+      ),
+      ExpressionStatement(
+        AssignmentExpression(
+          VariableName,
+          "=",
+          BinaryExpression(VariableName,ArithOp,UnaryExpression(ArithOp,VariableName))
+        )
+      ),
+      "}"
+    )
+  )
+)
+
+# Precedence
+
+{ n = 1 + 2 * 3 ^ 4; s = "x" n + 1 }
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      ExpressionStatement(
+        AssignmentExpression(
+          VariableName,
+          "=",
+          BinaryExpression(
+            Number,
+            ArithOp,
+            BinaryExpression(
+              Number,
+              ArithOp("*"),
+              BinaryExpression(Number,ArithOp("^"),Number)
+            )
+          )
+        ),
+        ";"
+      ),
+      ExpressionStatement(
+        AssignmentExpression(
+          VariableName,
+          "=",
+          ConcatExpression(String,BinaryExpression(VariableName,ArithOp,Number))
+        )
+      ),
+      "}"
+    )
+  )
+)
+
+# Conditional expression
+
+{ n = (n % 2 == 0) ? n / 2 : 3 * n + 1 }
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      ExpressionStatement(
+        AssignmentExpression(
+          VariableName,
+          "=",
+          ConditionalExpression(
+            ParenthesizedExpression(
+              "(",
+              BinaryExpression(
+                BinaryExpression(VariableName,ArithOp("%"),Number),
+                CompareOp("=="),
+                Number
+              ),
+              ")"
+            ),
+            LogicOp("?"),
+            BinaryExpression(VariableName,ArithOp,Number),
+            LogicOp(":"),
+            BinaryExpression(
+              BinaryExpression(Number,ArithOp("*"),VariableName),
+              ArithOp,
+              Number
+            )
+          )
+        )
+      ),
+      "}"
+    )
+  )
+)
+
+# Assignment operators
+
+{ a += 1; a -= 1; a *= 2; a /= 2; a %= 3; a ^= 2; FS = OFS = "," }
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      ExpressionStatement(AssignmentExpression(VariableName,UpdateOp("+="),Number),";"),
+      ExpressionStatement(AssignmentExpression(VariableName,UpdateOp("-="),Number),";"),
+      ExpressionStatement(AssignmentExpression(VariableName,UpdateOp("*="),Number),";"),
+      ExpressionStatement(AssignmentExpression(VariableName,UpdateOp,Number),";"),
+      ExpressionStatement(AssignmentExpression(VariableName,UpdateOp("%="),Number),";"),
+      ExpressionStatement(AssignmentExpression(VariableName,UpdateOp("^="),Number),";"),
+      ExpressionStatement(
+        AssignmentExpression(
+          BuiltinVariable,
+          "=",
+          AssignmentExpression(BuiltinVariable,"=",String)
+        )
+      ),
+      "}"
+    )
+  )
+)
+
+# Increment and decrement
+
+{ i++; --j; seen[$0]++; $i++ }
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      ExpressionStatement(UpdateExpression(VariableName,ArithOp),";"),
+      ExpressionStatement(UpdateExpression(ArithOp,VariableName),";"),
+      ExpressionStatement(
+        UpdateExpression(
+          SubscriptExpression(VariableName,"[",FieldExpression("$",Number),"]"),
+          ArithOp
+        ),
+        ";"
+      ),
+      ExpressionStatement(UpdateExpression(FieldExpression("$",VariableName),ArithOp)),
+      "}"
+    )
+  )
+)
+
+# Fields
+
+{ print $1, $NF, $(NF - 1), $i, $a[2] }
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      PrintStatement(
+        print,
+        FieldExpression("$",Number),
+        ",",
+        FieldExpression("$",BuiltinVariable),
+        ",",
+        FieldExpression(
+          "$",
+          ParenthesizedExpression(
+            "(",
+            BinaryExpression(BuiltinVariable,ArithOp,Number),
+            ")"
+          )
+        ),
+        ",",
+        FieldExpression("$",VariableName),
+        ",",
+        FieldExpression("$",SubscriptExpression(VariableName,"[",Number,"]"))
+      ),
+      "}"
+    )
+  )
+)
+
+# Membership
+
+{ if (k in arr) n++; if ((i, j) in grid) m++; if (!(x in seen)) k++ }
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      IfStatement(
+        if,
+        "(",
+        InExpression(VariableName,in,VariableName),
+        ")",
+        ExpressionStatement(UpdateExpression(VariableName,ArithOp),";")
+      ),
+      IfStatement(
+        if,
+        "(",
+        InExpression(
+          ParenthesizedList("(",VariableName,",",VariableName,")"),
+          in,
+          VariableName
+        ),
+        ")",
+        ExpressionStatement(UpdateExpression(VariableName,ArithOp),";")
+      ),
+      IfStatement(
+        if,
+        "(",
+        UnaryExpression(
+          LogicOp("!"),
+          ParenthesizedExpression("(",InExpression(VariableName,in,VariableName),")")
+        ),
+        ")",
+        ExpressionStatement(UpdateExpression(VariableName,ArithOp))
+      ),
+      "}"
+    )
+  )
+)
+
+# Match operators
+
+$1 ~ "x" && $2 !~ /y/ { print }
+
+==>
+
+Program(
+  Rule(
+    Pattern(
+      BinaryExpression(
+        BinaryExpression(FieldExpression("$",Number),MatchOp("~"),String),
+        LogicOp("&&"),
+        BinaryExpression(FieldExpression("$",Number),MatchOp("!~"),Regex)
+      )
+    ),
+    Block("{",PrintStatement(print),"}")
+  )
+)
+
+# Not
+
+!/^#/ && !seen[$0]++
+
+==>
+
+Program(
+  Rule(
+    Pattern(
+      BinaryExpression(
+        UnaryExpression(LogicOp("!"),Regex),
+        LogicOp("&&"),
+        UnaryExpression(
+          LogicOp("!"),
+          UpdateExpression(
+            SubscriptExpression(VariableName,"[",FieldExpression("$",Number),"]"),
+            ArithOp
+          )
+        )
+      )
+    )
+  )
+)

@@ -1,0 +1,142 @@
+# Function definition
+
+function is_armstrong(num,    len, sum) {
+    len = split(num, digits, "")
+    return sum == num
+}
+
+==>
+
+Program(
+  FunctionDefinition(
+    function,
+    FunctionName,
+    ParamList("(",VariableDefinition,",",VariableDefinition,",",VariableDefinition,")"),
+    Block(
+      "{",
+      ExpressionStatement(
+        AssignmentExpression(
+          VariableName,
+          "=",
+          CallExpression(
+            BuiltinFunction,
+            ArgList("(",VariableName,",",VariableName,",",String,")")
+          )
+        )
+      ),
+      ReturnStatement(return,BinaryExpression(VariableName,CompareOp("=="),VariableName)),
+      "}"
+    )
+  )
+)
+
+# Brace on the next line
+
+function f(a, b)
+{
+    return a b
+}
+
+==>
+
+Program(
+  FunctionDefinition(
+    function,
+    FunctionName,
+    ParamList("(",VariableDefinition,",",VariableDefinition,")"),
+    Block("{",ReturnStatement(return,ConcatExpression(VariableName,VariableName)),"}")
+  )
+)
+
+# Function calls
+
+{ x = max(a, b); y = length ($0); z = length; w = foo (y) }
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      ExpressionStatement(
+        AssignmentExpression(
+          VariableName,
+          "=",
+          CallExpression(FunctionName,ArgList("(",VariableName,",",VariableName,")"))
+        ),
+        ";"
+      ),
+      ExpressionStatement(
+        AssignmentExpression(
+          VariableName,
+          "=",
+          CallExpression(BuiltinFunction,ArgList("(",FieldExpression("$",Number),")"))
+        ),
+        ";"
+      ),
+      ExpressionStatement(AssignmentExpression(VariableName,"=",BuiltinFunction),";"),
+      ExpressionStatement(
+        AssignmentExpression(
+          VariableName,
+          "=",
+          ConcatExpression(VariableName,ParenthesizedExpression("(",VariableName,")"))
+        )
+      ),
+      "}"
+    )
+  )
+)
+
+# Indirect call
+
+{ result = @funcname(list[i], result) }
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      ExpressionStatement(
+        AssignmentExpression(
+          VariableName,
+          "=",
+          IndirectCall(
+            "@",
+            VariableName,
+            ArgList(
+              "(",
+              SubscriptExpression(VariableName,"[",VariableName,"]"),
+              ",",
+              VariableName,
+              ")"
+            )
+          )
+        )
+      ),
+      "}"
+    )
+  )
+)
+
+# Directives and namespaces
+
+@include "assert"
+@load "ordchr"
+@namespace "listops"
+{ print awk::length(x) }
+
+==>
+
+Program(
+  Directive(DirectiveKeyword,String),
+  Directive(DirectiveKeyword,String),
+  Directive(DirectiveKeyword,String),
+  Rule(
+    Block(
+      "{",
+      PrintStatement(print,CallExpression(FunctionName,ArgList("(",VariableName,")"))),
+      "}"
+    )
+  )
+)
