@@ -1,6 +1,8 @@
 import { EditorState } from '@codemirror/state';
-import { StringStream } from '@codemirror/language';
+import { StringStream, ensureSyntaxTree } from '@codemirror/language';
+import { CompletionContext } from '@codemirror/autocomplete';
 import {
+  awkCompletionSource,
   awkLanguage,
   awkLinter,
   awkStreamParser,
@@ -199,6 +201,66 @@ assert(
   "'#' inside an unterminated string should not start a comment"
 );
 console.log('✅ Comment detection verified!');
+
+// Test 7: Completion offers names declared in the file, in scope
+console.log('7. Verifying completion of names declared in the file...');
+
+// Completes at the '|' in `code`, and returns the labels offered.
+function completeAt(code: string, explicit = false): string[] | null {
+  const pos = code.indexOf('|');
+  const doc = code.slice(0, pos) + code.slice(pos + 1);
+  let s = EditorState.create({ doc, extensions: [awkLanguage] });
+  // EditorState.create only parses for a short time, so finish the parse first.
+  ensureSyntaxTree(s, doc.length, 5000);
+  s = s.update({}).state;
+  const result = awkCompletionSource(new CompletionContext(s, pos, explicit));
+  return result ? result.options.map((o) => o.label) : null;
+}
+
+// From the track's armstrong-numbers example solution
+const armstrong = [
+  'function is_armstrong(num,    len, sum) {',
+  '    len = split(num, digits, "")',
+  '    for (i=1; i <= len; i++) {',
+  '        sum += digits[i] ^ len',
+  '        s|',
+  '    }',
+  '    return sum == num',
+  '}',
+  '',
+  'BEGIN {',
+  '    print is_armstrong(num) ? "true" : "false"',
+  '    x|',
+  '}'
+].join('\n');
+
+const inFunction = completeAt(armstrong.replace('x|', 'x'));
+assert(inFunction?.includes('sum'), 'a parameter should be offered inside its function');
+assert(inFunction?.includes('len'), 'a local parameter should be offered inside its function');
+assert(inFunction?.includes('digits'), 'a global variable should be offered inside a function');
+assert(inFunction?.includes('is_armstrong'), 'a user function should be offered');
+assert(!inFunction?.includes('s'), 'the word being typed should not be offered');
+
+const outside = completeAt(armstrong.replace('s|', 's'));
+assert(!outside?.includes('sum'), 'a parameter should not be offered outside its function');
+assert(!outside?.includes('len'), 'a local parameter should not be offered outside its function');
+assert(outside?.includes('num'), 'a parameter also used as a global should be offered outside');
+assert(outside?.includes('digits'), 'a global variable should be offered outside a function');
+assert(outside?.includes('length'), 'built-in functions should be offered');
+assert(outside?.includes('NR'), 'built-in variables should be offered');
+assert(outside?.includes('while'), 'keywords and snippets should be offered');
+
+const literals = completeAt('BEGIN { msg = "say hello" }\n# a comment word\n/^total/ { t|');
+assert(literals !== null && !literals.includes('hello'), 'words in strings should not be offered');
+assert(literals !== null && !literals.includes('word'), 'words in comments should not be offered');
+assert(literals !== null && !literals.includes('total'), 'words in regexes should not be offered');
+assert(literals?.includes('msg'), 'a variable assigned in another block should be offered');
+
+assert(completeAt('BEGIN { print "hel|" }') === null, 'nothing should be offered inside a string');
+assert(completeAt('BEGIN { x = 1 } # comm|') === null, 'nothing should be offered inside a comment');
+assert(completeAt('$0 ~ /ab|') === null, 'nothing should be offered inside a regex');
+assert(completeAt('BEGIN { print "a" |', true) !== null, 'completion should work after a closed string');
+console.log('✅ Completion of declared names verified!');
 
 if (failures > 0) {
   console.error(`--- ${failures} Check(s) FAILED! ---`);
