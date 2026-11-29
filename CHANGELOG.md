@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.1.0] - 2026-11-29
 
 ### Changed
 
@@ -19,7 +19,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Completion offers variables set by `getline var` and `for (key in array)`.
 - `IGNORECASE` and `PROCINFO` are in the list of built-in variables.
 - Grammar test cases in `test/cases/`.
-
 - Completion offers user functions, global variables, and function
   parameters from the syntax tree. A function's parameters are offered only
   inside its body, and words inside strings, regexes, and comments are no
@@ -126,6 +125,7 @@ Initial release of the CodeMirror 6 language package for AWK and GNU AWK (gawk).
   `autocomplete` options.
 - Interactive demo (`npm run dev`).
 
+[2.1.0]: https://github.com/exercism/codemirror-lang-awk/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/exercism/codemirror-lang-awk/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/exercism/codemirror-lang-awk/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/exercism/codemirror-lang-awk/releases/tag/v1.0.0
