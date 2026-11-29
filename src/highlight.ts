@@ -1,7 +1,7 @@
 import { tags as t } from '@lezer/highlight';
 
 /**
- * Custom Highlighting Tags mapping for GNU AWK StreamLanguage
+ * Custom Highlighting Tags mapping for GNU AWK
  */
 export const awkHighlightStyle = [
   { tag: t.keyword, class: 'cm-awk-keyword' },

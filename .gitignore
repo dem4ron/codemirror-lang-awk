@@ -173,3 +173,7 @@ dist
 
 # Finder (MacOS) folder config
 .DS_Store
+
+# The parser generated from src/syntax.grammar by `npm run grammar`
+src/parser.ts
+src/parser.terms.ts

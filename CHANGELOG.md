@@ -7,7 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `awkLanguage` now parses AWK with a Lezer grammar, in place of the line
+  tokenizer. Highlighting, indentation, folding and completion all read the
+  syntax tree. The tokenizer is still exported as `awkStreamParser`.
+
 ### Added
+
+- `awkParser`, the Lezer parser.
+- Completion offers variables set by `getline var` and `for (key in array)`.
+- `IGNORECASE` and `PROCINFO` are in the list of built-in variables.
+- Grammar test cases in `test/cases/`.
 
 - Completion offers user functions, global variables, and function
   parameters from the syntax tree. A function's parameters are offered only

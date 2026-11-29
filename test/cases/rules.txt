@@ -1,0 +1,136 @@
+# BEGIN and END blocks
+
+BEGIN {name = "you"}
+NF    {name = $0}
+END   {print "One for " name ", one for me."}
+
+==>
+
+Program(
+  Rule(
+    SpecialPattern,
+    Block("{",ExpressionStatement(AssignmentExpression(VariableName,"=",String)),"}")
+  ),
+  Rule(
+    Pattern(BuiltinVariable),
+    Block(
+      "{",
+      ExpressionStatement(
+        AssignmentExpression(VariableName,"=",FieldExpression("$",Number))
+      ),
+      "}"
+    )
+  ),
+  Rule(
+    SpecialPattern,
+    Block(
+      "{",
+      PrintStatement(
+        print,
+        ConcatExpression(ConcatExpression(String,VariableName),String)
+      ),
+      "}"
+    )
+  )
+)
+
+# Pattern with an action, and an action with no pattern
+
+$1 % 4 == 0 && ($1 % 100 != 0 || $1 % 400 == 0) {print "true"; next}
+{print "false"}
+
+==>
+
+Program(
+  Rule(
+    Pattern(
+      BinaryExpression(
+        BinaryExpression(
+          BinaryExpression(FieldExpression("$",Number),ArithOp("%"),Number),
+          CompareOp("=="),
+          Number
+        ),
+        LogicOp("&&"),
+        ParenthesizedExpression(
+          "(",
+          BinaryExpression(
+            BinaryExpression(
+              BinaryExpression(FieldExpression("$",Number),ArithOp("%"),Number),
+              CompareOp("!="),
+              Number
+            ),
+            LogicOp("||"),
+            BinaryExpression(
+              BinaryExpression(FieldExpression("$",Number),ArithOp("%"),Number),
+              CompareOp("=="),
+              Number
+            )
+          ),
+          ")"
+        )
+      )
+    ),
+    Block("{",PrintStatement(print,String,";"),NextStatement(next),"}")
+  ),
+  Rule(Block("{",PrintStatement(print,String),"}"))
+)
+
+# Pattern with no action
+
+NR > 1
+
+==>
+
+Program(Rule(Pattern(BinaryExpression(BuiltinVariable,CompareOp(">"),Number))))
+
+# A pattern on the line before a block is a rule of its own
+
+/^#/
+{ print }
+
+==>
+
+Program(Rule(Pattern(Regex)),Rule(Block("{",PrintStatement(print),"}")))
+
+# Range pattern
+
+NR == 1, /^$/ { print }
+
+==>
+
+Program(
+  Rule(
+    Pattern(BinaryExpression(BuiltinVariable,CompareOp("=="),Number),",",Regex),
+    Block("{",PrintStatement(print),"}")
+  )
+)
+
+# Rules on one line
+
+BEGIN{FS=","}END{print NR}
+
+==>
+
+Program(
+  Rule(
+    SpecialPattern,
+    Block("{",ExpressionStatement(AssignmentExpression(BuiltinVariable,"=",String)),"}")
+  ),
+  Rule(SpecialPattern,Block("{",PrintStatement(print,BuiltinVariable),"}"))
+)
+
+# Comments between rules
+
+# Count the lines
+{ n++ } # one more
+
+END { print n }
+
+==>
+
+Program(
+  Comment,
+  Rule(Block("{",ExpressionStatement(UpdateExpression(VariableName,ArithOp)),"}")),
+  Comment,
+  Rule(SpecialPattern,Block("{",PrintStatement(print,VariableName),"}"))
+)
