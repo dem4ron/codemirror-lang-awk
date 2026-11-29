@@ -119,6 +119,17 @@ assert(
 );
 console.log('✅ Function parameters tokenize as variables!');
 
+// Test 3b: A '/' at the start of a line starts a regex, and a '/' after ']' divides
+console.log('3b. Verifying regex patterns on later lines and division after brackets...');
+{
+  const patternLines = tokenizeLines(['/[0-9]+/ { scores[ind++] = $0 }', '/list/ { print scores[1] }']);
+  assert(patternLines.get('list/') === 'regexp', "'/list/' on the second line should tokenize as regexp");
+  assert(!patternLines.has('list'), "'list' inside the regex should not be a variable");
+  const divTokens = tokenizeLines(['x = digits[i] / 2']);
+  assert(divTokens.get('/') === 'operator', "'/' after ']' should tokenize as operator");
+}
+console.log('✅ Regex patterns and division verified!');
+
 // Test 4: A string literal tokenizes as a single token (not quote + rest)
 console.log('4. Verifying string literals are single tokens...');
 const includeTokens: { text: string; style: string | null }[] = [];

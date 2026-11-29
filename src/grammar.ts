@@ -43,6 +43,12 @@ export const awkStreamParser: StreamParser<AwkState> = {
   },
 
   token(stream: StringStream, state: AwkState): string | null {
+    // A newline ends a statement, so a line that starts with '/' starts a
+    // regex pattern, as in `/^#/ { next }`, and isn't a division.
+    if (stream.sol() && !state.inString && !state.inRegex) {
+      state.expectRegex = true;
+    }
+
     // 1. Handle spaces
     if (stream.eatSpace()) {
       return null;
@@ -171,7 +177,8 @@ export const awkStreamParser: StreamParser<AwkState> = {
     }
 
     if ('{}()[];,'.includes(ch)) {
-      if (ch === ')' || ch === '}') {
+      // After `)` or `]` a '/' divides, as in `(a + b) / 2` or `arr[i] / 2`.
+      if (ch === ')' || ch === ']') {
         state.expectRegex = false;
       } else {
         state.expectRegex = true;
