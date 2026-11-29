@@ -17,7 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `awkLanguage` now parses AWK with a Lezer grammar, in place of the line
   tokenizer. Highlighting, indentation, folding and completion all read the
-  syntax tree. The tokenizer is still exported as `awkStreamParser`.
+  syntax tree.
+
+### Removed
+
+- **Breaking:** the line tokenizer, `awkStreamParser`, and its state type,
+  `AwkState`, are no longer exported. Use `awkLanguage`, or `awkParser` for
+  the Lezer parser itself.
 
 ### Added
 

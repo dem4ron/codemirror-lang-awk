@@ -18,7 +18,6 @@ import { awkLinter } from './linter';
 import { awkDarkTheme, awkLightTheme } from './theme';
 
 export * from './tokens';
-export * from './grammar';
 export * from './highlight';
 export * from './completion';
 export * from './linter';

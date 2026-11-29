@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { EditorState } from '@codemirror/state';
-import { HighlightStyle, StringStream, ensureSyntaxTree, foldable, getIndentation } from '@codemirror/language';
+import { HighlightStyle, ensureSyntaxTree, foldable, getIndentation } from '@codemirror/language';
 import { CompletionContext } from '@codemirror/autocomplete';
 import { highlightTree } from '@lezer/highlight';
 import { fileTests } from '@lezer/generator/dist/test';
@@ -9,7 +9,6 @@ import {
   awkCompletionSource,
   awkHighlightStyle,
   awkLanguage,
-  awkStreamParser,
   findCommentStart,
   GAWK_BUILTIN_FUNCTIONS,
   GAWK_DIRECTIVES,
@@ -153,15 +152,6 @@ console.log('4. Verifying directives...');
   assert(tree.toString() === 'Program(Directive(DirectiveKeyword,String))', '@include should parse as a Directive');
 }
 console.log('✅ Directives verified!');
-
-// Test 4b: The older stream mode is still exported
-console.log('4b. Verifying the stream mode export...');
-{
-  const parserState = awkStreamParser.startState();
-  const stream = new StringStream('print "hello"', 4, 4);
-  assert(awkStreamParser.token(stream, parserState) === 'keyword', "the stream mode should read 'print' as a keyword");
-}
-console.log('✅ Stream mode export verified!');
 
 // Test 5: The @include/@namespace quoted-argument lint check is not a false positive
 console.log('5. Verifying directive quoted-argument lint patterns...');
