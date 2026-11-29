@@ -1,7 +1,8 @@
 import { EditorView, ViewUpdate } from '@codemirror/view';
 import { basicSetup } from 'codemirror';
 import { Compartment } from '@codemirror/state';
-import { awk, awkDarkTheme, awkLightTheme, awkStreamParser } from '../src/index';
+import { syntaxTree } from '@codemirror/language';
+import { awk, awkDarkTheme, awkLightTheme } from '../src/index';
 
 // Presets
 const SAMPLES = {
@@ -171,78 +172,14 @@ function updateTokenInspector() {
   const code = view.state.doc.toString();
   const tokens: { text: string; type: string }[] = [];
 
-  // Stream tokenize lines
-  const lines = code.split('\n');
-  const state = awkStreamParser.startState!(0);
-
-  for (const line of lines) {
-    const stream = {
-      string: line,
-      pos: 0,
-      eol() {
-        return this.pos >= this.string.length;
-      },
-      peek() {
-        return this.string[this.pos] || null;
-      },
-      next() {
-        return this.string[this.pos++] || null;
-      },
-      eat(match: string | RegExp) {
-        const ch = this.peek();
-        if (ch && (typeof match === 'string' ? ch === match : match.test(ch))) {
-          this.pos++;
-          return ch;
-        }
-        return null;
-      },
-      eatWhile(match: string | RegExp) {
-        let res = false;
-        while (this.eat(match)) res = true;
-        return res;
-      },
-      eatSpace() {
-        let res = false;
-        while (/\s/.test(this.peek() || '')) {
-          this.pos++;
-          res = true;
-        }
-        return res;
-      },
-      skipToEnd() {
-        this.pos = this.string.length;
-      },
-      match(pattern: RegExp | string) {
-        const substr = this.string.slice(this.pos);
-        if (typeof pattern === 'string') {
-          if (substr.startsWith(pattern)) {
-            this.pos += pattern.length;
-            return true;
-          }
-          return false;
-        }
-        const m = substr.match(pattern);
-        if (m && m.index === 0) {
-          this.pos += m[0].length;
-          return m;
-        }
-        return false;
-      },
-      current() {
-        return this.string.slice(startPos, this.pos);
-      }
-    };
-
-    let startPos = 0;
-    while (!stream.eol()) {
-      startPos = stream.pos;
-      const type = awkStreamParser.token(stream as any, state);
-      const text = stream.current();
-      if (type && text.trim()) {
-        tokens.push({ text: text.trim(), type });
-      }
+  // List the leaves of the syntax tree, with the name of each node
+  syntaxTree(view.state).iterate({
+    enter(node) {
+      if (node.node.firstChild) return;
+      const text = code.slice(node.from, node.to);
+      if (text.trim()) tokens.push({ text: text.trim(), type: node.name });
     }
-  }
+  });
 
   countBadge.textContent = `${tokens.length} tokens`;
   container.innerHTML = tokens

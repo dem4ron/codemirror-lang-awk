@@ -40,12 +40,18 @@
    npm run preview
    ```
 
+5. **Run the Tests**:
+   ```bash
+   npm run test:runner
+   ```
+   The tests include the grammar test cases in `test/cases/`. Each case gives some AWK code and the syntax tree it should parse to. `npm run grammar` builds the parser from `src/syntax.grammar`, and the other scripts run it first.
+
 ---
 
 ## ✨ CodeMirror 6 Features Implemented
 
-* **Stream Parser Engine (`awkLanguage` / `awkStreamParser`)**:
-  Custom tokenizer built for CodeMirror 6 supporting standard AWK and GNU AWK extensions (including directives, special pattern blocks, regex literals, field references, and hex/octal numbers).
+* **Lezer Grammar (`awkLanguage` / `awkParser`)**:
+  A Lezer grammar in `src/syntax.grammar` parses standard AWK and the GNU AWK extensions into a syntax tree. It covers rules with patterns and actions, `BEGIN`/`END`/`BEGINFILE`/`ENDFILE`, functions, every statement, operator precedence, implicit concatenation, the `getline` forms, output redirection, directives, typed regexes and indirect calls. A newline ends a statement, except after tokens such as `{`, `&&`, `||`, `,`, `do` and `else`. The hand-written tokenizers in `src/external-tokens.ts` tell a regex from a division, and a redirection from a comparison, from where they appear. The tree gives highlighting, indentation and folding. The older line tokenizer is still exported as `awkStreamParser`, but `awkLanguage` doesn't use it.
 
 * **Syntax Highlighting & Bundled Themes (`awkHighlighting`, `awkDarkTheme`, `awkLightTheme`)**:
   Token tags mapped to `@lezer/highlight` with custom dark and light editor themes tailored for AWK development.
@@ -55,7 +61,7 @@
   * **Built-in Functions**: Comprehensive completion list with function signatures, types, and detailed documentation tooltips (e.g., `gensub`, `patsplit`, `strftime`, `typeof`, `asort`).
   * **Built-in Variables**: Standard and GNU-specific special variables (`FS`, `OFS`, `NR`, `NF`, `ARGIND`, `FPAT`, `ERRNO`, `SYMTAB`, etc.).
   * **Snippets**: Quick insertions for `BEGIN`, `END`, `function`, `for (in)`, `for (i=1..n)`, `while`, `do-while`, `switch`, `if`, `if-else`, `@include`, `@namespace`, and `@load`.
-  * **Document Symbols**: Collects user-defined functions and global variables from the syntax tree. A function's parameters are offered only inside its body. Nothing is offered inside strings, regexes, or comments.
+  * **Document Symbols**: Collects user-defined functions and global variables from the syntax tree, including variables set by `getline var` and `for (key in array)`. A function's parameters are offered only inside its body. Nothing is offered inside strings, regexes, or comments.
 
 * **Live Diagnostic Linter (`awkLinter`)**:
   Real-time syntax checking highlighting code issues directly in the editor:

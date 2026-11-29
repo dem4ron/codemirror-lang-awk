@@ -1,0 +1,147 @@
+# Regex or division
+
+/re/ { n = n / 2; m = a[i] / 2 + (a + b) / 2 }
+
+==>
+
+Program(
+  Rule(
+    Pattern(Regex),
+    Block(
+      "{",
+      ExpressionStatement(
+        AssignmentExpression(
+          VariableName,
+          "=",
+          BinaryExpression(VariableName,ArithOp,Number)
+        ),
+        ";"
+      ),
+      ExpressionStatement(
+        AssignmentExpression(
+          VariableName,
+          "=",
+          BinaryExpression(
+            BinaryExpression(
+              SubscriptExpression(VariableName,"[",VariableName,"]"),
+              ArithOp,
+              Number
+            ),
+            ArithOp,
+            BinaryExpression(
+              ParenthesizedExpression(
+                "(",
+                BinaryExpression(VariableName,ArithOp,VariableName),
+                ")"
+              ),
+              ArithOp,
+              Number
+            )
+          )
+        )
+      ),
+      "}"
+    )
+  )
+)
+
+# A slash inside a bracket expression
+
+{ gsub(/[/]/, "-"); if (x ~ /[[:alpha:]]/) n++ }
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      ExpressionStatement(
+        CallExpression(BuiltinFunction,ArgList("(",Regex,",",String,")")),
+        ";"
+      ),
+      IfStatement(
+        if,
+        "(",
+        BinaryExpression(VariableName,MatchOp("~"),Regex),
+        ")",
+        ExpressionStatement(UpdateExpression(VariableName,ArithOp))
+      ),
+      "}"
+    )
+  )
+)
+
+# Empty regex
+
+{ split($1, letters, //) }
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      ExpressionStatement(
+        CallExpression(
+          BuiltinFunction,
+          ArgList("(",FieldExpression("$",Number),",",VariableName,",",Regex,")")
+        )
+      ),
+      "}"
+    )
+  )
+)
+
+# Divide and assign
+
+{ x /= 2; $1 /= j-- }
+
+==>
+
+Program(
+  Rule(
+    Block(
+      "{",
+      ExpressionStatement(AssignmentExpression(VariableName,UpdateOp,Number),";"),
+      ExpressionStatement(
+        AssignmentExpression(
+          FieldExpression("$",Number),
+          UpdateOp,
+          UpdateExpression(VariableName,ArithOp)
+        )
+      ),
+      "}"
+    )
+  )
+)
+
+# A regex at the start of a later line
+
+/a/ { n++ }
+/b/ { m++ }
+
+==>
+
+Program(
+  Rule(
+    Pattern(Regex),
+    Block("{",ExpressionStatement(UpdateExpression(VariableName,ArithOp)),"}")
+  ),
+  Rule(
+    Pattern(Regex),
+    Block("{",ExpressionStatement(UpdateExpression(VariableName,ArithOp)),"}")
+  )
+)
+
+# Typed regex
+
+BEGIN { re = @/UAA|UAG|UGA/ }
+
+==>
+
+Program(
+  Rule(
+    SpecialPattern,
+    Block("{",ExpressionStatement(AssignmentExpression(VariableName,"=",Regex)),"}")
+  )
+)

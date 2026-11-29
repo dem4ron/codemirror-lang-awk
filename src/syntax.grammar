@@ -1,0 +1,283 @@
+// A Lezer grammar for AWK, with the GNU AWK (gawk) extensions.
+//
+// In AWK a newline ends a statement, except after tokens such as `{`, `&&`,
+// `||`, `,`, `do` and `else`. Newlines are skipped like spaces, and the
+// external `stmtEnd` tokenizer turns a newline into a statement end
+// wherever the parser can end a statement there.
+
+@precedence {
+  getlineIn,
+  incdec,
+  exp @right,
+  prefix,
+  times @left,
+  plus @left,
+  concat @left,
+  rel @left,
+  match @left,
+  in @left,
+  and @left,
+  or @left,
+  ternary @right,
+  assign @right,
+  forIn,
+  getlineVar,
+  else
+}
+
+@top Program { item* }
+
+item {
+  Directive |
+  FunctionDefinition |
+  Rule |
+  ";"
+}
+
+Directive { DirectiveKeyword String }
+
+FunctionDefinition {
+  (kw<"function"> | kw<"func">) FunctionName ParamList Block
+}
+
+ParamList { ("(" | callParen) commaSep<VariableDefinition> ")" }
+
+Rule {
+  (specialPattern | Pattern) Block |
+  Pattern end |
+  Block
+}
+
+specialPattern { @specialize[@name=SpecialPattern]<identifier, "BEGIN" | "END" | "BEGINFILE" | "ENDFILE"> }
+
+Pattern { expression ("," expression)? }
+
+Block { "{" statement* "}" }
+
+statement {
+  Block |
+  IfStatement |
+  WhileStatement |
+  DoStatement |
+  ForStatement |
+  ForInStatement |
+  SwitchStatement |
+  simpleStatement |
+  ";"
+}
+
+IfStatement {
+  kw<"if"> "(" expression ")" statement (!else kw<"else"> statement)?
+}
+
+WhileStatement { kw<"while"> "(" expression ")" statement }
+
+DoStatement { kw<"do"> statement kw<"while"> "(" expression ")" end }
+
+ForStatement {
+  kw<"for"> "(" expression? ";" expression? ";" expression? ")" statement
+}
+
+ForInStatement {
+  kw<"for"> "(" VariableName !forIn kw<"in"> arrayRef ")" statement
+}
+
+SwitchStatement { kw<"switch"> "(" expression ")" SwitchBody }
+
+SwitchBody { "{" (CaseLabel | statement)* "}" }
+
+CaseLabel {
+  kw<"case"> (Number | String | Regex | unaryPlusMinus Number) ":" |
+  kw<"default"> ":"
+}
+
+simpleStatement {
+  ExpressionStatement { expression end } |
+  PrintStatement |
+  NextStatement { (kw<"next"> | kw<"nextfile">) end } |
+  ExitStatement { kw<"exit"> expression? end } |
+  ReturnStatement { kw<"return"> expression? end } |
+  BreakStatement { kw<"break"> end } |
+  ContinueStatement { kw<"continue"> end } |
+  DeleteStatement { kw<"delete"> arrayRef end }
+}
+
+PrintStatement {
+  (kw<"print"> | kw<"printf">) commaSep1<expression>? OutputRedirect? end
+}
+
+OutputRedirect { (redirGt | RedirectOp<">>"> | redirPipe) expression }
+
+end { ";" | stmtEnd }
+
+expression[@isGroup=Expression] {
+  Number |
+  String |
+  Regex |
+  lvalue |
+  builtinFunction |
+  CallExpression |
+  IndirectCall |
+  ParenthesizedExpression |
+  ParenthesizedList |
+  UpdateExpression |
+  UnaryExpression |
+  BinaryExpression |
+  ConcatExpression |
+  InExpression |
+  ConditionalExpression |
+  AssignmentExpression |
+  GetlineExpression |
+  PipeGetlineExpression
+}
+
+lvalue {
+  VariableName |
+  builtinVariable |
+  SubscriptExpression |
+  FieldExpression
+}
+
+arrayRef { VariableName | builtinVariable | SubscriptExpression }
+
+SubscriptExpression {
+  arrayRef "[" commaSep1<expression> "]"
+}
+
+// `$i++` increments the field, so the operand of `$` is a name, a number
+// or a parenthesized expression, as in `$NF`, `$1` and `$(NF - 1)`.
+FieldExpression {
+  "$" (Number | VariableName | builtinVariable | SubscriptExpression | FieldExpression | ParenthesizedExpression)
+}
+
+CallExpression { (FunctionName | builtinFunction) ArgList }
+
+IndirectCall { "@" (VariableName | builtinVariable) ArgList }
+
+ArgList { callParen commaSep<expression> ")" }
+
+ParenthesizedExpression { "(" expression ")" }
+
+ParenthesizedList { "(" expression ("," expression)+ ")" }
+
+UpdateExpression {
+  incdecPrefix lvalue |
+  lvalue !incdec incdec
+}
+
+UnaryExpression {
+  (LogicOp<"!"> | unaryPlusMinus) !prefix expression
+}
+
+BinaryExpression {
+  expression !exp ArithOp<"^" | "**"> expression |
+  expression !times (ArithOp<"*" | "%"> | divide) expression |
+  expression !plus plusMinus expression |
+  expression !rel (CompareOp<"<" | "<=" | ">" | ">=" | "==" | "!="> ) expression |
+  expression !match MatchOp<"~" | "!~"> expression |
+  expression !and LogicOp<"&&"> expression |
+  expression !or LogicOp<"||"> expression
+}
+
+ConcatExpression { expression !concat expression }
+
+InExpression { expression !in kw<"in"> arrayRef }
+
+ConditionalExpression {
+  expression !ternary LogicOp<"?"> expression LogicOp<":"> expression
+}
+
+AssignmentExpression {
+  lvalue !assign (UpdateOp<"+=" | "-=" | "*=" | "%=" | "^=" | "**="> | divideAssign | "=") expression
+}
+
+GetlineExpression {
+  kw<"getline"> (!getlineVar lvalue)? (!getlineIn getlineLt expression)?
+}
+
+PipeGetlineExpression {
+  expression !rel pipeGetline GetlineExpression
+}
+
+VariableName { identifier }
+
+VariableDefinition { identifier }
+
+FunctionName { identifier }
+
+// The names of gawk's built-in variables and functions come from the
+// lists in tokens.ts, so that completion and the grammar share them.
+@external specialize { identifier } builtinName from "./external-tokens" {
+  BuiltinVariable,
+  BuiltinFunction
+}
+
+builtinVariable { BuiltinVariable }
+
+builtinFunction { BuiltinFunction }
+
+kw<term> { @specialize[@name={term}]<identifier, term> }
+
+commaSep<content> { (content ("," content)*)? }
+
+commaSep1<content> { content ("," content)* }
+
+ArithOp<op> { op }
+CompareOp<op> { op }
+LogicOp<op> { op }
+MatchOp<op> { op }
+UpdateOp<op> { op }
+RedirectOp<op> { op }
+
+@skip { spaces | newline | continuation | Comment }
+
+@external tokens statementEnd from "./external-tokens" { stmtEnd }
+
+@external tokens slashTokens from "./external-tokens" {
+  Regex,
+  divide[@name=ArithOp],
+  divideAssign[@name=UpdateOp]
+}
+
+@external tokens operatorTokens from "./external-tokens" {
+  incdec[@name=ArithOp],
+  incdecPrefix[@name=ArithOp],
+  plusMinus[@name=ArithOp],
+  unaryPlusMinus[@name=ArithOp],
+  redirGt[@name=RedirectOp],
+  getlineLt[@name=RedirectOp],
+  redirPipe[@name=RedirectOp],
+  pipeGetline[@name=RedirectOp],
+  callParen[@name="("]
+}
+
+@tokens {
+  spaces { $[ \t\r]+ }
+
+  newline { "\n" }
+
+  continuation { "\\" "\r"? "\n" }
+
+  Comment { "#" ![\n]* }
+
+  identifier { $[A-Za-z_] $[A-Za-z0-9_]* ("::" $[A-Za-z_] $[A-Za-z0-9_]*)? }
+
+  DirectiveKeyword { "@" ("include" | "load" | "namespace") }
+
+  @precedence { DirectiveKeyword, "@" }
+
+  Number {
+    ("0x" | "0X") $[0-9a-fA-F]+ |
+    (@digit+ ("." @digit*)? | "." @digit+) ($[eE] $[+-]? @digit+)?
+  }
+
+  String { '"' (![\\"\n] | "\\" _)* '"'? }
+
+
+
+  "(" ")" "[" "]" "{" "}" "," ";" "$" "@"
+  "=" "!" "<" "<=" ">" ">=" "==" "!=" "~" "!~" "&&" "||" "?" ":"
+  "^" "**" "*" "%" "+=" "-=" "*=" "%=" "^=" "**="
+}
+
+@detectDelim
