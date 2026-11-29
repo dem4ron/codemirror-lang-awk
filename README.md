@@ -54,8 +54,8 @@
   * **GNU Directives**: `@include`, `@load`, `@namespace`.
   * **Built-in Functions**: Comprehensive completion list with function signatures, types, and detailed documentation tooltips (e.g., `gensub`, `patsplit`, `strftime`, `typeof`, `asort`).
   * **Built-in Variables**: Standard and GNU-specific special variables (`FS`, `OFS`, `NR`, `NF`, `ARGIND`, `FPAT`, `ERRNO`, `SYMTAB`, etc.).
-  * **Snippets**: Quick insertions for `BEGIN`, `END`, `function`, `for (in)`, `for (i=1..n)`, `@include`, `@namespace`, and `@load`.
-  * **Document Symbol Scanner**: Dynamically collects user-defined function names and variable identifiers from the active document.
+  * **Snippets**: Quick insertions for `BEGIN`, `END`, `function`, `for (in)`, `for (i=1..n)`, `while`, `do-while`, `switch`, `if`, `if-else`, `@include`, `@namespace`, and `@load`.
+  * **Document Symbols**: Collects user-defined functions and global variables from the syntax tree. A function's parameters are offered only inside its body. Nothing is offered inside strings, regexes, or comments.
 
 * **Live Diagnostic Linter (`awkLinter`)**:
   Real-time syntax checking highlighting code issues directly in the editor:

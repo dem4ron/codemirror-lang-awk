@@ -5,6 +5,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Completion offers user functions, global variables, and function
+  parameters from the syntax tree. A function's parameters are offered only
+  inside its body, and words inside strings, regexes, and comments are no
+  longer offered.
+- Completion offers nothing inside a string, regex, or comment.
+- Ctrl-Space opens completion before any word has been typed.
+- Snippets for `while`, `do-while`, and `switch`.
+
+### Fixed
+
+- Tokenizer: a `/` at the start of a line now starts a regex, so a pattern
+  such as `/list/ { ... }` after an earlier block is no longer read as a
+  division. A `/` after `]` is now a division, as in `digits[i] / 2`.
+
 ## [2.0.1] - 2026-11-22
 
 ### Fixed
