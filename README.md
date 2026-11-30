@@ -51,7 +51,7 @@
 ## ✨ CodeMirror 6 Features Implemented
 
 * **Lezer Grammar (`awkLanguage` / `awkParser`)**:
-  A Lezer grammar in `src/syntax.grammar` parses standard AWK and the GNU AWK extensions into a syntax tree. It covers rules with patterns and actions, `BEGIN`/`END`/`BEGINFILE`/`ENDFILE`, functions, every statement, operator precedence, implicit concatenation, the `getline` forms, output redirection, directives, typed regexes and indirect calls. A newline ends a statement, except after tokens such as `{`, `&&`, `||`, `,`, `do` and `else`. The hand-written tokenizers in `src/external-tokens.ts` tell a regex from a division, and a redirection from a comparison, from where they appear. The tree gives highlighting, indentation and folding. The older line tokenizer is still exported as `awkStreamParser`, but `awkLanguage` doesn't use it.
+  A Lezer grammar in `src/syntax.grammar` parses standard AWK and the GNU AWK extensions into a syntax tree. It covers rules with patterns and actions, `BEGIN`/`END`/`BEGINFILE`/`ENDFILE`, functions, every statement, operator precedence, implicit concatenation, the `getline` forms, output redirection, directives, typed regexes and indirect calls. A newline ends a statement, except after tokens such as `{`, `&&`, `||`, `,`, `do` and `else`. The hand-written tokenizers in `src/external-tokens.ts` tell a regex from a division, and a redirection from a comparison, from where they appear. The tree gives highlighting, indentation and folding.
 
 * **Syntax Highlighting & Bundled Themes (`awkHighlighting`, `awkDarkTheme`, `awkLightTheme`)**:
   Token tags mapped to `@lezer/highlight` with custom dark and light editor themes tailored for AWK development.
