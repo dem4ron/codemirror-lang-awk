@@ -1,10 +1,14 @@
 import { Diagnostic, linter } from '@codemirror/lint';
-import { Extension } from '@codemirror/state';
+import { EditorState, Extension, Text } from '@codemirror/state';
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+import { Tree } from '@lezer/common';
+import { parser } from './parser';
 import { GAWK_DIRECTIVES } from './tokens';
 
 /**
  * Find the index of the first '#' that starts a comment, i.e. one that is not
  * inside a string or regexp literal. Returns -1 if the line has no comment.
+ * The linter reads comments from the syntax tree, so it doesn't use this.
  */
 export function findCommentStart(text: string): number {
   let inStr = false;
@@ -47,214 +51,180 @@ export function findCommentStart(text: string): number {
   return -1;
 }
 
+// How long the linter may block to finish parsing, in milliseconds.
+const PARSE_TIMEOUT = 100;
+
+// An unterminated string or regex runs on to the end of its line, so it takes
+// in a space added after it.
+function isUnterminated(literal: string): boolean {
+  return parser.parse(literal + ' ').resolveInner(1).to > literal.length;
+}
+
+// The code from `pos` to the end of its line, with any lines that it continues
+// onto after a backslash. Each backslash and newline become two spaces.
+function codeFrom(doc: Text, pos: number): string {
+  let line = doc.lineAt(pos);
+  let code = line.text.slice(pos - line.from);
+  while (code.endsWith('\\') && line.number < doc.lines) {
+    line = doc.line(line.number + 1);
+    code = code.slice(0, -1) + '  ' + line.text;
+  }
+  return code;
+}
+
 /**
- * Diagnostic Linter for GNU AWK syntax checks
+ * The syntax errors in a document. There are none while the document is only
+ * partly parsed.
  */
-export function awkLinter(): Extension {
-  return linter((view) => {
-    const diagnostics: Diagnostic[] = [];
-    const doc = view.state.doc;
-    const lines = doc.lines;
+export function awkDiagnostics(state: EditorState): Diagnostic[] {
+  const diagnostics: Diagnostic[] = [];
+  const doc = state.doc;
+  const tree = ensureSyntaxTree(state, doc.length, PARSE_TIMEOUT);
+  if (!tree) return diagnostics;
 
-    let openBraces: { pos: number; line: number }[] = [];
-    let openParens: { pos: number; line: number }[] = [];
+  const openBraces: number[] = [];
+  let openParens: { pos: number; line: number }[] = [];
 
-    for (let i = 1; i <= lines; i++) {
-      const line = doc.line(i);
-      const text = line.text;
+  const report = (from: number, to: number, severity: Diagnostic['severity'], message: string) => {
+    diagnostics.push({ from, to, severity, message });
+  };
 
-      // Strip trailing comment ('#' inside a string or regexp is not a comment)
-      const commentIdx = findCommentStart(text);
-      const codeText = commentIdx !== -1 ? text.slice(0, commentIdx) : text;
+  // 1. Check GNU Directives syntax
+  const checkDirective = (from: number) => {
+    const code = codeFrom(doc, from);
+    const name = code.match(/^@\w+/)?.[0];
+    if (!name) return;
+    const after = code.slice(name.length);
+    const to = from + name.length;
 
-      // 1. Check GNU Directives syntax
-      const directiveMatch = codeText.match(/@([a-zA-Z0-9_]+)/g);
-      if (directiveMatch) {
-        for (const dirToken of directiveMatch) {
-          if (!GAWK_DIRECTIVES.has(dirToken)) {
-            const pos = line.from + codeText.indexOf(dirToken);
-            diagnostics.push({
-              from: pos,
-              to: pos + dirToken.length,
-              severity: 'error',
-              message: `Unknown GNU AWK directive '${dirToken}'. Valid directives: @include, @load, @namespace.`
-            });
-          }
-        }
+    if (!GAWK_DIRECTIVES.has(name)) {
+      // An indirect call, as in @fun(x) or @ns::fun(x)
+      if (/^(?:::\w+)?\(/.test(after)) return;
+      report(
+        from,
+        to,
+        'error',
+        `Unknown GNU AWK directive '${name}'. Valid directives: @include, @load, @namespace.`
+      );
+    } else if (name === '@include' && !/^\s*["<]/.test(after)) {
+      report(from, to, 'warning', '@include directive expects a quoted filename e.g. @include "filename.awk"');
+    } else if (name === '@namespace' && !/^\s*["<]/.test(after)) {
+      report(from, to, 'warning', '@namespace directive expects a quoted string e.g. @namespace "my_module"');
+    }
+  };
+
+  // Check function keyword syntax
+  const checkFunction = (from: number, to: number) => {
+    const code = codeFrom(doc, from);
+    const afterFunc = code.slice(to - from);
+    if (/^\s*(?:$|[#{(])/.test(afterFunc)) {
+      report(from, to, 'error', 'Function definition missing function name.');
+    } else {
+      const decl = afterFunc.match(/^\s+([A-Za-z_]\w*(?:::[A-Za-z_]\w*)?)/);
+      if (decl && !/^\s*\(/.test(afterFunc.slice(decl[0].length))) {
+        report(
+          from,
+          to + decl[0].length,
+          'error',
+          `Function definition '${decl[1]}' missing parameter parentheses '()'.`
+        );
       }
+    }
+  };
 
-      // Check @include / @namespace missing quoted argument
-      if (/@include\b(?!\s*["<])/.test(codeText)) {
-        const pos = line.from + codeText.indexOf('@include');
-        diagnostics.push({
-          from: pos,
-          to: pos + 8,
-          severity: 'warning',
-          message: '@include directive expects a quoted filename e.g. @include "filename.awk"'
-        });
-      }
+  // 2. Check string literals & regexes & braces
+  const checkTree = (tree: Tree, offset: number) => {
+    const errors: number[] = [];
 
-      if (/@namespace\b(?!\s*["<])/.test(codeText)) {
-        const pos = line.from + codeText.indexOf('@namespace');
-        diagnostics.push({
-          from: pos,
-          to: pos + 10,
-          severity: 'warning',
-          message: '@namespace directive expects a quoted string e.g. @namespace "my_module"'
-        });
-      }
+    tree.iterate({
+      enter: (node) => {
+        const from = offset + node.from;
+        const to = offset + node.to;
+        const line = doc.lineAt(from);
+        if (node.type.isError) errors.push(from);
 
-      // Check function keyword syntax
-      const funcKeywordMatch = codeText.match(/\b(?:function|func)\b/);
-      if (funcKeywordMatch) {
-        const afterFunc = codeText.slice(funcKeywordMatch.index! + funcKeywordMatch[0].length).trim();
-        if (afterFunc === '' || afterFunc.startsWith('{') || afterFunc.startsWith('(')) {
-          const pos = line.from + funcKeywordMatch.index!;
-          diagnostics.push({
-            from: pos,
-            to: pos + funcKeywordMatch[0].length,
-            severity: 'error',
-            message: 'Function definition missing function name.'
-          });
-        } else {
-          const funcDeclMatch = codeText.match(/\b(?:function|func)\s+([A-Za-z_][A-Za-z0-9_]*)/);
-          if (funcDeclMatch) {
-            const funcName = funcDeclMatch[1];
-            const afterName = codeText.slice(funcDeclMatch.index! + funcDeclMatch[0].length).trim();
-            if (!afterName.startsWith('(')) {
-              const pos = line.from + funcDeclMatch.index!;
-              diagnostics.push({
-                from: pos,
-                to: pos + funcDeclMatch[0].length,
-                severity: 'error',
-                message: `Function definition '${funcName}' missing parameter parentheses '()'.`
-              });
+        switch (node.name) {
+          case '@':
+          case 'DirectiveKeyword':
+            checkDirective(from);
+            break;
+          case 'function':
+          case 'func':
+            checkFunction(from, to);
+            break;
+          case 'String':
+            if (isUnterminated(doc.sliceString(from, to))) {
+              report(from, to, 'error', 'Unterminated string literal.');
             }
-          }
-        }
-      }
-
-      // 2. Scan string literals & regexes & braces on this line
-      let inStr = false;
-      let strChar = '';
-      let strStartPos = 0;
-      let inRegex = false;
-      let regexStartPos = 0;
-      let inCharClass = false;
-
-      for (let c = 0; c < codeText.length; c++) {
-        const char = codeText[c];
-        const prevChar = c > 0 ? codeText[c - 1] : '';
-
-        if (inStr) {
-          if (char === strChar && prevChar !== '\\') {
-            inStr = false;
-          }
-        } else if (inRegex) {
-          if (char === '[' && prevChar !== '\\') {
-            inCharClass = true;
-          } else if (char === ']' && prevChar !== '\\') {
-            inCharClass = false;
-          } else if (char === '/' && prevChar !== '\\' && !inCharClass) {
-            inRegex = false;
-          }
-        } else {
-          if (char === '"') {
-            inStr = true;
-            strChar = '"';
-            strStartPos = line.from + c;
-          } else if (char === '/') {
-            const before = codeText.slice(0, c).trim();
-            if (
-              before === '' ||
-              /[=~,\(\!\?\:\{\;\+\-\*\%\&\|]$/.test(before) ||
-              /\b(print|printf|return|match|sub|gsub|gensub|patsplit|split|if|while)\s*$/i.test(before)
-            ) {
-              inRegex = true;
-              inCharClass = false;
-              regexStartPos = line.from + c;
+            break;
+          case 'Regex': {
+            const text = doc.sliceString(from, to);
+            if (!isUnterminated(text)) break;
+            const before = line.text.slice(0, from - line.from);
+            const afterError = errors.some((pos) => pos >= line.from && pos < from);
+            // After an error, a '/' straight after other code closes a regex
+            // that the parser couldn't read, so what follows it is code. Its
+            // opening '/' is either missing, as in gsub([a-z]+/, ""), or was
+            // read as a division, as in gsub/[a-z]+/, "").
+            const closing = afterError && /[^\s~!(,{;=&|]$/.test(before);
+            if (closing) checkTree(parser.parse(text.slice(1)), from + 1);
+            if (!text.endsWith('\\') && !(closing && before.includes('/'))) {
+              report(from, to, 'error', 'Unterminated regular expression.');
             }
-          } else if (char === '{') {
-            const lineParens = openParens.filter((p) => p.line === i);
-            for (const paren of lineParens) {
-              diagnostics.push({
-                from: paren.pos,
-                to: paren.pos + 1,
-                severity: 'error',
-                message: 'Unclosed parenthesis "(" in condition before brace.'
-              });
+            break;
+          }
+          case '{':
+            for (const paren of openParens) {
+              if (paren.line === line.number) {
+                report(paren.pos, paren.pos + 1, 'error', 'Unclosed parenthesis "(" in condition before brace.');
+              }
             }
-            openParens = openParens.filter((p) => p.line !== i);
-            openBraces.push({ pos: line.from + c, line: i });
-          } else if (char === '}') {
+            openParens = openParens.filter((p) => p.line !== line.number);
+            openBraces.push(from);
+            break;
+          case '}':
             if (openBraces.length > 0) {
               openBraces.pop();
             } else {
-              diagnostics.push({
-                from: line.from + c,
-                to: line.from + c + 1,
-                severity: 'error',
-                message: 'Unmatched closing brace "}".'
-              });
+              report(from, to, 'error', 'Unmatched closing brace "}".');
             }
-          } else if (char === '(') {
-            openParens.push({ pos: line.from + c, line: i });
-          } else if (char === ')') {
+            break;
+          case '(':
+            openParens.push({ pos: from, line: line.number });
+            break;
+          case ')':
             if (openParens.length > 0) {
               openParens.pop();
             } else {
-              diagnostics.push({
-                from: line.from + c,
-                to: line.from + c + 1,
-                severity: 'error',
-                message: 'Unmatched closing parenthesis ")".'
-              });
+              report(from, to, 'error', 'Unmatched closing parenthesis ")".');
             }
-          }
+            break;
         }
       }
+    });
+  };
+  checkTree(tree, 0);
 
-      // Check unclosed string on line (AWK string literals cannot span unescaped newlines)
-      if (inStr && !codeText.endsWith('\\')) {
-        diagnostics.push({
-          from: strStartPos,
-          to: line.to,
-          severity: 'error',
-          message: 'Unterminated string literal.'
-        });
-      }
+  // Report unclosed braces
+  for (const pos of openBraces) {
+    report(pos, pos + 1, 'error', 'Unclosed brace "{"');
+  }
 
-      // Check unclosed regex on line
-      if (inRegex && !codeText.endsWith('\\')) {
-        diagnostics.push({
-          from: regexStartPos,
-          to: line.to,
-          severity: 'error',
-          message: 'Unterminated regular expression.'
-        });
-      }
-    }
+  // Report unclosed parentheses
+  for (const paren of openParens) {
+    report(paren.pos, paren.pos + 1, 'error', 'Unclosed parenthesis "("');
+  }
 
-    // Report unclosed braces
-    for (const brace of openBraces) {
-      diagnostics.push({
-        from: brace.pos,
-        to: brace.pos + 1,
-        severity: 'error',
-        message: 'Unclosed brace "{"'
-      });
-    }
+  return diagnostics;
+}
 
-    // Report unclosed parentheses
-    for (const paren of openParens) {
-      diagnostics.push({
-        from: paren.pos,
-        to: paren.pos + 1,
-        severity: 'error',
-        message: 'Unclosed parenthesis "("'
-      });
-    }
-
-    return diagnostics;
+/**
+ * Diagnostic Linter for GNU AWK syntax checks. It reads the syntax tree, so
+ * it needs awkLanguage in the editor too.
+ */
+export function awkLinter(): Extension {
+  return linter((view) => awkDiagnostics(view.state), {
+    // Check again when a long document finishes parsing.
+    needsRefresh: (update) => syntaxTree(update.startState) !== syntaxTree(update.state)
   });
 }

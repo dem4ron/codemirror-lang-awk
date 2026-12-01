@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.1] - 2026-12-01
+
+### Fixed
+
+- The linter reads the syntax tree, so it no longer marks valid code such as
+  an indirect call (`@fun(x)`), `@` or the word `function` inside a string, a
+  bracket inside a typed regex (`@/[({]/`), a string that ends in an escaped
+  backslash, or a string that continues on the next line.
+- The linter reports an unterminated typed regex.
+
 ## [3.0.0] - 2026-11-30
 
 ### Removed
@@ -139,6 +149,7 @@ Initial release of the CodeMirror 6 language package for AWK and GNU AWK (gawk).
   `autocomplete` options.
 - Interactive demo (`npm run dev`).
 
+[3.0.1]: https://github.com/exercism/codemirror-lang-awk/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/exercism/codemirror-lang-awk/compare/v2.1.1...v3.0.0
 [2.1.1]: https://github.com/exercism/codemirror-lang-awk/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/exercism/codemirror-lang-awk/compare/v2.0.1...v2.1.0

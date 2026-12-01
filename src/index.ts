@@ -20,7 +20,7 @@ import { awkDarkTheme, awkLightTheme } from './theme';
 export * from './tokens';
 export * from './highlight';
 export * from './completion';
-export * from './linter';
+export { awkLinter, findCommentStart } from './linter';
 export * from './theme';
 
 /**

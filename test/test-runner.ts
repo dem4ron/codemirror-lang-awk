@@ -1,8 +1,17 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { EditorState } from '@codemirror/state';
-import { HighlightStyle, ensureSyntaxTree, foldable, getIndentation } from '@codemirror/language';
+import {
+  Language,
+  HighlightStyle,
+  defineLanguageFacet,
+  ensureSyntaxTree,
+  foldable,
+  getIndentation,
+  syntaxTree
+} from '@codemirror/language';
 import { CompletionContext } from '@codemirror/autocomplete';
+import { Input, Parser, PartialParse } from '@lezer/common';
 import { highlightTree } from '@lezer/highlight';
 import { fileTests } from '@lezer/generator/dist/test';
 import {
@@ -14,6 +23,7 @@ import {
   GAWK_DIRECTIVES,
   GAWK_KEYWORDS
 } from '../src/index';
+import { awkDiagnostics } from '../src/linter';
 
 console.log('--- Testing GNU AWK CodeMirror 6 Plugin ---');
 
@@ -164,6 +174,170 @@ assert(includeCheck.test('@include'), 'bare @include should warn');
 assert(!namespaceCheck.test('@namespace "analytics"'), 'quoted @namespace should NOT warn');
 assert(namespaceCheck.test('@namespace analytics'), 'unquoted @namespace should warn');
 console.log('✅ Directive lint patterns verified!');
+
+// Test 5b: The linter
+console.log('5b. Verifying the linter...');
+
+// Asserts that linting `code` gives these diagnostics, in document order. Each
+// is [from, to, severity, message].
+function assertLint(code: string, expected: [number, number, string, string][]): void {
+  const s = EditorState.create({ doc: code, extensions: [awkLanguage] });
+  const found = awkDiagnostics(s)
+    .map((d) => [d.from, d.to, d.severity, d.message])
+    .sort((a, b) => Number(a[0]) - Number(b[0]));
+  const actual = JSON.stringify(found);
+  assert(
+    actual === JSON.stringify(expected),
+    `linting ${JSON.stringify(code)} should give ${JSON.stringify(expected)}, not ${actual}`
+  );
+}
+
+const validCode = [
+  // '@' in an indirect call, a string, a regex or a comment
+  '{ print @fun($1) }',
+  '{ print @ns::fun($1) }',
+  '@check($1) { next }',
+  'BEGIN { PROCINFO["sorted_in"] = "@val_num_asc" }',
+  '$1 ~ /@example/ { next }',
+  '{ next } # email me @home',
+  '# @include the helpers\nBEGIN { print "@namespace" }',
+  // '"', '/', '@', '#' and brackets in a typed regex
+  'BEGIN { RS = @/[!?."]+[[:space:]]+/ }',
+  'BEGIN { re = @/[({]/ }',
+  'BEGIN { re = @/a@b#/ }',
+  // Regexes that don't follow an operator on the same line
+  '{ if ($1 == "a" ||\n    /[(]/) next }',
+  '{ if (n) /["{(]/ }',
+  '{ switch ($1) { case /[({]/: next } }',
+  'NR > 1, /[)}]/ { print }',
+  // Brackets in a regex's bracket expression
+  '/[]/(]/ { next }',
+  '/[^]"/{]/ { next }',
+  '/[[:alpha:]/(]/ { next }',
+  // Divisions
+  '{ x = i++ / 2 }',
+  '{ x = (j-- / n) }',
+  '{ total /= 2; x = total/n/2 }',
+  // Escapes at the end of a string or regex
+  'BEGIN { print "a\\\\" }',
+  'BEGIN { print "a\\\\" "(" } # (',
+  '/a\\\\/ { next }',
+  // A string that continues on the next line
+  'BEGIN { print "one \\\ntwo (" }',
+  // 'function' in a string, a regex or a comment
+  'BEGIN { print "a function name here" }',
+  '/function f/ { next }',
+  '{ next } # the function f is below',
+  'function my::add(a, b) { return a + b }',
+  'function \\\n  add(a, b) { return a + b }',
+  'func add(a,\n  b) { return a + b }',
+  // Directives
+  '@include "a.awk"\n@load "readfile"\n@namespace"my"\n{ next }'
+];
+for (const code of validCode) {
+  const tree = awkLanguage.parser.parse(code).toString();
+  assert(!tree.includes('⚠'), `the grammar should parse ${JSON.stringify(code)}`);
+  assertLint(code, []);
+}
+
+const unknown = (name: string) =>
+  `Unknown GNU AWK directive '${name}'. Valid directives: @include, @load, @namespace.`;
+const includeArgument = '@include directive expects a quoted filename e.g. @include "filename.awk"';
+const namespaceArgument = '@namespace directive expects a quoted string e.g. @namespace "my_module"';
+const noName = 'Function definition missing function name.';
+const noParens = (name: string) => `Function definition '${name}' missing parameter parentheses '()'.`;
+const badString = 'Unterminated string literal.';
+const badRegex = 'Unterminated regular expression.';
+const unclosedBrace = 'Unclosed brace "{"';
+const unclosedParen = 'Unclosed parenthesis "("';
+const parenBeforeBrace = 'Unclosed parenthesis "(" in condition before brace.';
+const unmatchedBrace = 'Unmatched closing brace "}".';
+const unmatchedParen = 'Unmatched closing parenthesis ")".';
+
+// Directives
+assertLint('@foo "x"', [[0, 4, 'error', unknown('@foo')]]);
+assertLint('BEGIN { x = 1 }\n@incl', [[16, 21, 'error', unknown('@incl')]]);
+assertLint('@includes "x"', [[0, 9, 'error', unknown('@includes')]]);
+assertLint('{ print "@a" } # @b\n@c "@d"', [[20, 22, 'error', unknown('@c')]]);
+assertLint('{ @foo "x" }', [[2, 6, 'error', unknown('@foo')]]);
+assertLint('@include', [[0, 8, 'warning', includeArgument]]);
+assertLint('@include a.awk\n{ next }', [[0, 8, 'warning', includeArgument]]);
+assertLint('@include # "a.awk"', [[0, 8, 'warning', includeArgument]]);
+assertLint('@namespace my\n{ next }', [[0, 10, 'warning', namespaceArgument]]);
+assertLint('@include "a.awk"\n@namespace', [[17, 27, 'warning', namespaceArgument]]);
+
+// Function definitions
+assertLint('function (a) { return a }', [[0, 8, 'error', noName]]);
+assertLint('function', [[0, 8, 'error', noName]]);
+assertLint('func { next }', [[0, 4, 'error', noName]]);
+assertLint('BEGIN { x = "(" }\nfunction add', [[18, 30, 'error', noParens('add')]]);
+assertLint('function add { return 1 }', [[0, 12, 'error', noParens('add')]]);
+assertLint('func add # (a, b)\n', [[0, 8, 'error', noParens('add')]]);
+
+// Braces and parentheses
+assertLint('BEGIN { if (x) { print "}" }', [[6, 7, 'error', unclosedBrace]]);
+assertLint('BEGIN {', [[6, 7, 'error', unclosedBrace]]);
+assertLint('{ print /}/ } }', [[14, 15, 'error', unmatchedBrace]]);
+assertLint('{ print length("(" }', [[14, 15, 'error', unclosedParen]]);
+assertLint('{ print $1) }', [[10, 11, 'error', unmatchedParen]]);
+assertLint('{ if (x == "(" { next } }', [[5, 6, 'error', parenBeforeBrace]]);
+assertLint('{ print @fun(1 }', [[12, 13, 'error', unclosedParen]]);
+
+// Strings and regexes
+assertLint('BEGIN { x = "abc\n}', [[12, 16, 'error', badString]]);
+assertLint('BEGIN { x = "abc\\"\n}', [[12, 18, 'error', badString]]);
+assertLint('BEGIN { x = "\n}', [[12, 13, 'error', badString]]);
+assertLint('$1 ~ /abc', [[5, 9, 'error', badRegex]]);
+assertLint('$1 ~ /ab[/]', [[5, 11, 'error', badRegex]]);
+assertLint('$1 ~ /abc\\/', [[5, 11, 'error', badRegex]]);
+assertLint('BEGIN { RS = @/ab\n}', [[13, 17, 'error', badRegex]]);
+assertLint('/abc {\n}', [
+  [0, 6, 'error', badRegex],
+  [7, 8, 'error', unmatchedBrace]
+]);
+
+// Code with other mistakes
+assertLint('{ x = ; y = "abc\n}', [[12, 16, 'error', badString]]);
+assertLint('{ x = ; y ~ /abc\n}', [[12, 16, 'error', badRegex]]);
+assertLint('{ x = = ( }\n@foo "x"', [
+  [8, 9, 'error', unclosedParen],
+  [12, 16, 'error', unknown('@foo')]
+]);
+assertLint('{ if (a) else\nfunction { }\n', [
+  [0, 1, 'error', unclosedBrace],
+  [14, 22, 'error', noName]
+]);
+
+// A regex without its opening '/' doesn't hide the brackets after it
+assertLint('$1 ~ ^[a-z]+/ {\n  print\n}', [[12, 15, 'error', badRegex]]);
+assertLint('{ sub(^[a-z]+$/, "") }', [[14, 22, 'error', badRegex]]);
+assertLint('{ sub/[a-z]+$/, "") }', [[18, 19, 'error', unmatchedParen]]);
+
+// A document that is only partly parsed
+{
+  const doc = 'BEGIN { print "(" }';
+  const unfinished = new (class extends Parser {
+    createParse(input: Input): PartialParse {
+      let stoppedAt: number | null = null;
+      return {
+        parsedPos: 12,
+        get stoppedAt() {
+          return stoppedAt;
+        },
+        stopAt(pos) {
+          stoppedAt = pos;
+        },
+        advance() {
+          return stoppedAt === null ? null : awkLanguage.parser.parse(input.read(0, stoppedAt));
+        }
+      };
+    }
+  })();
+  const s = EditorState.create({ doc, extensions: [new Language(defineLanguageFacet(), unfinished)] });
+  assert(syntaxTree(s).length === 12, 'the document should be partly parsed');
+  assert(awkDiagnostics(s).length === 0, 'a partly parsed document should have no diagnostics');
+}
+console.log('✅ Linter verified!');
 
 // Test 6: '#' inside a string or regexp literal does not start a comment
 console.log('6. Verifying comment detection respects strings and regexes...');
