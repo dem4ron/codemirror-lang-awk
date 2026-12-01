@@ -1,6 +1,6 @@
 import { Diagnostic, linter } from '@codemirror/lint';
 import { EditorState, Extension, Text } from '@codemirror/state';
-import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
+import { ensureSyntaxTree, language, syntaxTree } from '@codemirror/language';
 import { Tree } from '@lezer/common';
 import { parser } from './parser';
 import { GAWK_DIRECTIVES } from './tokens';
@@ -72,6 +72,16 @@ function codeFrom(doc: Text, pos: number): string {
   return code;
 }
 
+// The AWK syntax tree for a document. When the editor's language is AWK, this
+// is the editor's own tree, which is null while it is still only partly parsed.
+// When awkLinter() is used without awkLanguage, the document is parsed here.
+function awkTree(state: EditorState): Tree | null {
+  if (state.facet(language)?.name === 'awk') {
+    return ensureSyntaxTree(state, state.doc.length, PARSE_TIMEOUT);
+  }
+  return parser.parse(state.doc.toString());
+}
+
 /**
  * The syntax errors in a document. There are none while the document is only
  * partly parsed.
@@ -79,7 +89,7 @@ function codeFrom(doc: Text, pos: number): string {
 export function awkDiagnostics(state: EditorState): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   const doc = state.doc;
-  const tree = ensureSyntaxTree(state, doc.length, PARSE_TIMEOUT);
+  const tree = awkTree(state);
   if (!tree) return diagnostics;
 
   const openBraces: number[] = [];
@@ -219,8 +229,9 @@ export function awkDiagnostics(state: EditorState): Diagnostic[] {
 }
 
 /**
- * Diagnostic Linter for GNU AWK syntax checks. It reads the syntax tree, so
- * it needs awkLanguage in the editor too.
+ * Diagnostic Linter for GNU AWK syntax checks. It reads the editor's syntax
+ * tree when the editor's language is awkLanguage, and parses the document
+ * itself otherwise.
  */
 export function awkLinter(): Extension {
   return linter((view) => awkDiagnostics(view.state), {

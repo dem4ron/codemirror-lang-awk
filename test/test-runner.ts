@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { EditorState } from '@codemirror/state';
+import { EditorState, Extension } from '@codemirror/state';
 import {
   Language,
   HighlightStyle,
@@ -8,6 +8,7 @@ import {
   ensureSyntaxTree,
   foldable,
   getIndentation,
+  StreamLanguage,
   syntaxTree
 } from '@codemirror/language';
 import { CompletionContext } from '@codemirror/autocomplete';
@@ -337,6 +338,32 @@ assertLint('{ sub/[a-z]+$/, "") }', [[18, 19, 'error', unmatchedParen]]);
   assert(syntaxTree(s).length === 12, 'the document should be partly parsed');
   assert(awkDiagnostics(s).length === 0, 'a partly parsed document should have no diagnostics');
 }
+// Without awkLanguage, or next to another language, the linter parses the
+// document itself and finds the same mistakes.
+{
+  const code = 'BEGIN { print "unterminated\n  x = (1 + 2\n}\n@bogus\n}';
+  const lint = (extensions: Extension[]) =>
+    JSON.stringify(
+      awkDiagnostics(EditorState.create({ doc: code, extensions }))
+        .map((d) => [d.from, d.to, d.severity, d.message])
+        .sort((x, y) => Number(x[0]) - Number(y[0]))
+    );
+  const withAwk = lint([awkLanguage]);
+  const other = StreamLanguage.define({
+    name: 'other',
+    token: (stream) => {
+      stream.skipToEnd();
+      return null;
+    }
+  });
+  assert(withAwk !== '[]', 'the sample should have lint errors');
+  assert(lint([]) === withAwk, `the linter without awkLanguage should give ${withAwk}, not ${lint([])}`);
+  assert(
+    lint([other]) === withAwk,
+    `the linter next to another language should give ${withAwk}, not ${lint([other])}`
+  );
+}
+
 console.log('✅ Linter verified!');
 
 // Test 6: '#' inside a string or regexp literal does not start a comment
